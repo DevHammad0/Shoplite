@@ -1,0 +1,11 @@
+apiVersion: v1
+data:
+  CATALOG_URL: http://catalog:3000
+  DB_HOST: postgres
+  DB_NAME: shopdb
+  DB_PORT: "5432"
+  INVENTORY_URL: http://inventory:8081
+kind: ConfigMap
+metadata:
+  name: shoplite-config
+  namespace: shoplite

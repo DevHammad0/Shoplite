@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: orders
+  name: orders
+  namespace: shoplite
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+      - image: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/orders:66597db
+        name: orders
+        ports:
+        - containerPort: 8082
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        envFrom:
+        - configMapRef:
+            name: shoplite-config
+        env:
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_PASSWORD
+        - name: JAVA_TOOL_OPTIONS
+          value: -XX:MaxRAMPercentage=75
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8082
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8082
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 3
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8082
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 36
+      imagePullSecrets:
+      - name: ecr-pull
+      initContainers:
+      - name: wait-for-postgres
+        image: busybox:1.37
+        command:
+        - sh
+        - -c
+        - until nc -z postgres 5432; do sleep 2; done
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: orders
+  name: orders
+  namespace: shoplite
+spec:
+  ports:
+  - name: 8082-8082
+    port: 8082
+    protocol: TCP
+    targetPort: 8082
+  selector:
+    app: orders
+  type: ClusterIP

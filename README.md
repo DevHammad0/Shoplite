@@ -40,11 +40,79 @@ cd frontend && npm install && npm run dev                  # :5173
 The inventory binary also supports `inventory-service -healthcheck`, which
 calls its own `/health` and exits 0/1, for use in a distroless `HEALTHCHECK`.
 
-## TODO (the actual project)
+## Kubernetes Deployment
 
-- [ ] Dockerfiles + `.dockerignore` for each service
-- [ ] `frontend/nginx.conf` (template with `SERVER_NAME`, `/api/*` proxying, default `444` server)
-- [ ] `scripts/up.sh`, `scripts/down.sh`
-- [ ] `scripts/push.sh`, `scripts/deploy.sh`
-- [ ] `.github/workflows/ci.yml`, `deploy.yml`
-- [ ] `docs/evidence/`
+The manifests deploy ShopLite to a three-node Minikube cluster with Calico so
+Kubernetes NetworkPolicies are enforced. The ECR images are tagged with short
+Git commit SHAs; update the tags in `k8s/20-catalog.yaml`,
+`k8s/21-inventory.yaml`, `k8s/22-orders.yaml`, and `k8s/30-frontend.yaml` when
+deploying a different build.
+
+### Prepare the cluster
+
+```bash
+minikube start -p shoplite --cni=calico --nodes=3 --kubernetes-version=v1.37.0
+kubectl apply -f k8s/00-namespace.yaml
+```
+
+### Create credentials
+
+Create `shoplite-db` directly in the cluster. Use the same strong password for
+Postgres and the backend services, and do not commit the values:
+
+```bash
+kubectl create secret generic shoplite-db -n shoplite \
+  --from-literal=POSTGRES_USER=shopuser \
+  --from-literal=POSTGRES_PASSWORD='<strong-password>' \
+  --from-literal=POSTGRES_DB=shopdb \
+  --from-literal=DB_USER=shopuser \
+  --from-literal=DB_PASSWORD='<strong-password>'
+```
+
+ECR authorization tokens expire after 12 hours. Recreate `ecr-pull` after each
+expiry (and before deploying if the existing token is older):
+
+```bash
+REGION=ap-south-1
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+REGISTRY="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+kubectl delete secret ecr-pull -n shoplite --ignore-not-found
+kubectl create secret docker-registry ecr-pull -n shoplite \
+  --docker-server="$REGISTRY" --docker-username=AWS \
+  --docker-password="$(aws ecr get-login-password --region "$REGION")"
+```
+
+### Deploy and access
+
+```bash
+kubectl apply -f k8s/
+kubectl get pods,svc,pvc,networkpolicy -n shoplite
+```
+
+The frontend is the only NodePort service. Open it with
+`minikube service frontend -n shoplite -p shoplite`, or forward the service to
+localhost and use `http://localhost:8080`:
+
+```bash
+kubectl port-forward -n shoplite --address 0.0.0.0 svc/frontend 8080:80
+```
+
+For a remote machine, create an SSH tunnel to the machine running this
+port-forward, then open `http://localhost:8080` in the local browser.
+
+### Tear down
+
+```bash
+kubectl delete namespace shoplite
+minikube delete -p shoplite
+```
+
+`docs/secrets.example.yaml` contains dummy values only; do not apply it for a
+real deployment. The checked-in manifests use image tags that must exist in the
+configured ECR repositories.
+
+The PostgreSQL StatefulSet is pinned to `shoplite-m02` because Minikube's
+three-node default hostpath provisioner stores data on the node where the claim
+is first provisioned. This keeps the PVC data available if `postgres-0` is
+recreated in this demo profile. For another cluster, use a topology-aware
+StorageClass and set the matching node placement for its persistent volume.
