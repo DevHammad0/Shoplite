@@ -28,6 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Show OIDC sub (debug, delete after fixing)
+        run: echo "sub = repo:${GITHUB_REPOSITORY}:ref:${GITHUB_REF}"
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
         with:
