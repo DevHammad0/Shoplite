@@ -29,7 +29,7 @@ spec:
         app: frontend
     spec:
       containers:
-      - image: 010044720133.dkr.ecr.ap-southeast-2.amazonaws.com/shoplite/frontend:66597db
+      - image: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/frontend:66597db
         name: frontend
         ports:
         - containerPort: 80

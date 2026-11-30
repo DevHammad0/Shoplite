@@ -16,7 +16,7 @@ spec:
         app: inventory
     spec:
       containers:
-      - image: 010044720133.dkr.ecr.ap-southeast-2.amazonaws.com/shoplite/inventory:66597db
+      - image: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/inventory:66597db
         name: inventory
         ports:
         - containerPort: 8081

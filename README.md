@@ -73,7 +73,7 @@ ECR authorization tokens expire after 12 hours. Recreate `ecr-pull` after each
 expiry (and before deploying if the existing token is older):
 
 ```bash
-REGION=ap-southeast-2
+REGION=ap-south-1
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 REGISTRY="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
 kubectl delete secret ecr-pull -n shoplite --ignore-not-found
