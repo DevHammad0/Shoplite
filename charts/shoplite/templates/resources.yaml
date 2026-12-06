@@ -1,0 +1,4 @@
+{{- range $path, $file := .Files.Glob "files/resources/*.yaml" }}
+---
+{{ tpl ($file | toString) $ }}
+{{- end }}

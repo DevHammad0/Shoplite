@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: inventory
+  name: inventory
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app: inventory
+  template:
+    metadata:
+      labels:
+        app: inventory
+    spec:
+      containers:
+      - image: {{ .Values.images.inventory.repository }}:{{ .Values.images.inventory.tag }}
+        name: inventory
+        ports:
+        - containerPort: 8081
+        resources:
+          requests:
+            cpu: {{ .Values.resources.inventory.requests.cpu }}
+            memory: {{ .Values.resources.inventory.requests.memory }}
+          limits:
+            cpu: {{ .Values.resources.inventory.limits.cpu }}
+            memory: {{ .Values.resources.inventory.limits.memory }}
+        envFrom:
+        - configMapRef:
+            name: shoplite-config
+        env:
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_PASSWORD
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8081
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8081
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 3
+      {{ if .Values.useImagePullSecret }}
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecret }}
+      {{ end }}
+      initContainers:
+      - name: wait-for-postgres
+        image: {{ .Values.images.utility.repository }}:{{ .Values.images.utility.tag }}
+        command:
+        - sh
+        - -c
+        - until nc -z postgres 5432; do sleep 2; done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: inventory
+  name: inventory
+  namespace: {{ .Release.Namespace }}
+spec:
+  ports:
+  - name: 8081-8081
+    port: 8081
+    protocol: TCP
+    targetPort: 8081
+  selector:
+    app: inventory
+  type: ClusterIP

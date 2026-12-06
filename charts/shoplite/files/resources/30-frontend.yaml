@@ -1,0 +1,127 @@
+apiVersion: v1
+data:
+  default.conf.template: "server {\n    listen 80 default_server;\n    server_name\
+    \ _;\n    root /usr/share/nginx/html;\n    index index.html;\n\n    location =\
+    \ /health { access_log off; return 200 \"ok\\n\"; }\n    location /api/catalog/\
+    \ { proxy_pass http://catalog:3000/; }\n    location /api/inventory/ { proxy_pass\
+    \ http://inventory:8081/; }\n    location /api/orders/ { proxy_pass http://orders:8082/;\
+    \ }\n    location / { try_files $uri $uri/ /index.html; }\n}\n"
+kind: ConfigMap
+metadata:
+  name: frontend-nginx
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: frontend
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+      - image: {{ .Values.images.frontend.repository }}:{{ .Values.images.frontend.tag }}
+        name: frontend
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            cpu: {{ .Values.resources.frontend.requests.cpu }}
+            memory: {{ .Values.resources.frontend.requests.memory }}
+          limits:
+            cpu: {{ .Values.resources.frontend.limits.cpu }}
+            memory: {{ .Values.resources.frontend.limits.memory }}
+        env:
+        - name: SERVER_NAME
+          value: shoplite.test
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 101
+          runAsGroup: 101
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 3
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/templates/default.conf.template
+          subPath: default.conf.template
+          readOnly: true
+      {{ if .Values.useImagePullSecret }}
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecret }}
+      {{ end }}
+      initContainers:
+      - name: wait-for-backends
+        image: {{ .Values.images.utility.repository }}:{{ .Values.images.utility.tag }}
+        command:
+        - sh
+        - -c
+        - until nc -z catalog 3000 && nc -z inventory 8081 && nc -z orders 8082; do
+          sleep 2; done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        sysctls:
+        - name: net.ipv4.ip_unprivileged_port_start
+          value: '0'
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: frontend-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: frontend
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+spec:
+  ports:
+  - name: 80-80
+    port: 80
+    protocol: TCP
+    targetPort: 80
+  selector:
+    app: frontend
+  type: ClusterIP

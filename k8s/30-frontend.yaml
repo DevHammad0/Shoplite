@@ -19,7 +19,6 @@ metadata:
   name: frontend
   namespace: shoplite
 spec:
-  replicas: 2
   selector:
     matchLabels:
       app: frontend
@@ -35,11 +34,11 @@ spec:
         - containerPort: 80
         resources:
           requests:
-            cpu: 100m
+            cpu: 50m
             memory: 64Mi
           limits:
-            cpu: 500m
-            memory: 256Mi
+            cpu: 200m
+            memory: 128Mi
         env:
         - name: SERVER_NAME
           value: shoplite.test
@@ -82,6 +81,13 @@ spec:
         - -c
         - until nc -z catalog 3000 && nc -z inventory 8081 && nc -z orders 8082; do
           sleep 2; done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000
@@ -111,10 +117,9 @@ metadata:
 spec:
   ports:
   - name: 80-80
-    nodePort: 30080
     port: 80
     protocol: TCP
     targetPort: 80
   selector:
     app: frontend
-  type: NodePort
+  type: ClusterIP
