@@ -123,7 +123,13 @@ orders     Deployment/orders     cpu: 2%/60%     2   5   2
 After `kubectl scale deployment/loadgen --replicas=0 -n shoplite`, both
 frontend and catalog returned to two replicas; inventory and orders remained at
 two. The final HPA snapshot is recorded in tests 6–7 above. A screen recording
-or screenshots of the live watch still need to be added for the demo deliverable.
+or screenshots of the live watch are included below. These PNG captures are
+rendered from the unedited raw watch output in
+[`hpa-scaling-session.txt`](hpa-scaling-session.txt).
+
+![HPA scale-up captured output](hpa-scale-up.png)
+
+![HPA scale-down captured output](hpa-scale-down.png)
 
 ## 10. Trigger a backup
 
