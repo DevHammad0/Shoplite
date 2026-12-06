@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loadgen-config
+  namespace: {{ .Release.Namespace }}
+data:
+  TARGET_URL: {{ .Values.loadgen.targetURL }}
+  CONCURRENCY: "{{ .Values.loadgen.concurrency }}"
+  DURATION: {{ .Values.loadgen.duration }}
+  load.js: |
+    import http from 'k6/http';
+    import { check } from 'k6';
+    export const options = {
+      vus: Number(__ENV.CONCURRENCY || 20),
+      duration: __ENV.DURATION || '5m',
+    };
+    export default function () {
+      const response = http.get(__ENV.TARGET_URL);
+      check(response, { 'status is successful': (r) => r.status >= 200 && r.status < 500 });
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: loadgen
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+    spec:
+      containers:
+        - name: k6
+          image: {{ .Values.images.loadgen.repository }}:{{ .Values.images.loadgen.tag }}
+          command: ["k6", "run", "/scripts/load.js"]
+          env:
+            - name: TARGET_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: loadgen-config
+                  key: TARGET_URL
+            - name: CONCURRENCY
+              valueFrom:
+                configMapKeyRef:
+                  name: loadgen-config
+                  key: CONCURRENCY
+            - name: DURATION
+              valueFrom:
+                configMapKeyRef:
+                  name: loadgen-config
+                  key: DURATION
+          resources:
+            requests:
+              cpu: {{ .Values.resources.loadgen.requests.cpu }}
+              memory: {{ .Values.resources.loadgen.requests.memory }}
+            limits:
+              cpu: {{ .Values.resources.loadgen.limits.cpu }}
+              memory: {{ .Values.resources.loadgen.limits.memory }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: loadgen-config

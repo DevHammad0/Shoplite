@@ -1,0 +1,40 @@
+images:
+  catalog: { repository: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/catalog, tag: 66597db }
+  inventory: { repository: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/inventory, tag: 66597db }
+  orders: { repository: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/orders, tag: 66597db }
+  frontend: { repository: 443682449218.dkr.ecr.ap-south-1.amazonaws.com/shoplite/frontend, tag: 66597db }
+  postgres: { repository: postgres, tag: 17-alpine }
+  utility: { repository: busybox, tag: "1.37" }
+  loadgen: { repository: grafana/k6, tag: 0.54.0 }
+postgres:
+  nodeName: shoplite-m02
+resources:
+  frontend: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 200m, memory: 128Mi } }
+  catalog: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  inventory: { requests: { cpu: 50m, memory: 32Mi }, limits: { cpu: 250m, memory: 64Mi } }
+  orders: { requests: { cpu: 250m, memory: 512Mi }, limits: { cpu: 1000m, memory: 768Mi } }
+  postgres: { requests: { cpu: 250m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }
+  loadgen: { requests: { cpu: 50m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  backup: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 250m, memory: 256Mi } }
+hpa:
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilization: 60
+ingress:
+  className: traefik
+  host: shoplite.test
+backup:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Karachi
+  retention: 7
+  nodeName: shoplite-m03
+loadgen:
+  targetURL: http://frontend/api/catalog/products
+  concurrency: "100"
+  duration: 5m
+imagePullSecret: ecr-pull
+useImagePullSecret: true
+
+metallb:
+  addresses:
+    - 192.168.67.200-192.168.67.210

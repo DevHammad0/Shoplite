@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: catalog
+  name: catalog
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      containers:
+      - image: {{ .Values.images.catalog.repository }}:{{ .Values.images.catalog.tag }}
+        name: catalog
+        ports:
+        - containerPort: 3000
+        resources:
+          requests:
+            cpu: {{ .Values.resources.catalog.requests.cpu }}
+            memory: {{ .Values.resources.catalog.requests.memory }}
+          limits:
+            cpu: {{ .Values.resources.catalog.limits.cpu }}
+            memory: {{ .Values.resources.catalog.limits.memory }}
+        envFrom:
+        - configMapRef:
+            name: shoplite-config
+        env:
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shoplite-db
+              key: DB_PASSWORD
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 3
+      {{ if .Values.useImagePullSecret }}
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecret }}
+      {{ end }}
+      initContainers:
+      - name: wait-for-postgres
+        image: {{ .Values.images.utility.repository }}:{{ .Values.images.utility.tag }}
+        command:
+        - sh
+        - -c
+        - until nc -z postgres 5432; do sleep 2; done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: catalog
+  name: catalog
+  namespace: {{ .Release.Namespace }}
+spec:
+  ports:
+  - name: 3000-3000
+    port: 3000
+    protocol: TCP
+    targetPort: 3000
+  selector:
+    app: catalog
+  type: ClusterIP

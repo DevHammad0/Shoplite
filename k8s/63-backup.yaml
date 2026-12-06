@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-backups
+  namespace: shoplite
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  namespace: shoplite
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Karachi
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    metadata:
+      labels:
+        app: db-backup
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: db-backup
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: postgres:17-alpine
+              command:
+                - sh
+                - -ec
+                - |
+                  stamp="$(date +%Y-%m-%d-%H%M%S)"
+                  dump="/backups/shopdb-${stamp}.sql"
+                  pg_dump --host=postgres --port=5432 --username="$PGUSER" --dbname="$PGDATABASE" --file="$dump"
+                  gzip "$dump"
+                  cd /backups
+                  ls -1t shopdb-*.sql.gz 2>/dev/null | tail -n +8 | xargs -r rm --
+              env:
+                - name: TZ
+                  value: Asia/Karachi
+                - name: PGHOST
+                  value: postgres
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: shoplite-db
+                      key: POSTGRES_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: shoplite-db
+                      key: POSTGRES_PASSWORD
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: shoplite-db
+                      key: POSTGRES_DB
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          # The Minikube hostpath volume is node-local; keep its Pods on the
+          # node where this PVC was first provisioned for this profile.
+          nodeSelector:
+            kubernetes.io/hostname: shoplite-m03
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: db-backups

@@ -6,7 +6,6 @@ metadata:
   name: catalog
   namespace: shoplite
 spec:
-  replicas: 2
   selector:
     matchLabels:
       app: catalog
@@ -23,7 +22,7 @@ spec:
         resources:
           requests:
             cpu: 100m
-            memory: 64Mi
+            memory: 128Mi
           limits:
             cpu: 500m
             memory: 256Mi
@@ -74,6 +73,13 @@ spec:
         - sh
         - -c
         - until nc -z postgres 5432; do sleep 2; done
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000

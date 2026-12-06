@@ -20,7 +20,18 @@ spec:
   policyTypes:
   - Ingress
   ingress:
-  - ports:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: traefik
+    ports:
+    - protocol: TCP
+      port: 80
+  - from:
+    - podSelector:
+        matchLabels:
+          app: loadgen
+    ports:
     - protocol: TCP
       port: 80
 ---
@@ -112,6 +123,12 @@ spec:
     - podSelector:
         matchLabels:
           app: orders
+    - podSelector:
+        matchLabels:
+          app: db-backup
+    - podSelector:
+        matchLabels:
+          app: restore-check-client
     ports:
     - protocol: TCP
       port: 5432

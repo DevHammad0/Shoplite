@@ -89,9 +89,10 @@ kubectl apply -f k8s/
 kubectl get pods,svc,pvc,networkpolicy -n shoplite
 ```
 
-The frontend is the only NodePort service. Open it with
-`minikube service frontend -n shoplite -p shoplite`, or forward the service to
-localhost and use `http://localhost:8080`:
+The frontend Service is internal (`ClusterIP`). For the Part 2 ingress setup,
+follow [ShopLite Kubernetes Part 2](#shoplite-kubernetes-part-2) below. For
+local access before installing Traefik, forward the Service to localhost and use
+`http://localhost:8080`:
 
 ```bash
 kubectl port-forward -n shoplite --address 0.0.0.0 svc/frontend 8080:80
@@ -116,3 +117,81 @@ three-node default hostpath provisioner stores data on the node where the claim
 is first provisioned. This keeps the PVC data available if `postgres-0` is
 recreated in this demo profile. For another cluster, use a topology-aware
 StorageClass and set the matching node placement for its persistent volume.
+The backup CronJob is pinned to `shoplite-m03` because this profile's backup
+hostpath volume was provisioned there. Set `backup.nodeName` in
+`charts/shoplite/values-local.yaml` and the matching selector in
+`k8s/63-backup.yaml` to the node where the claim is provisioned on another
+hostpath-based profile.
+
+
+## ShopLite Kubernetes Part 2
+
+This repository includes MetalLB address-pool objects, a Traefik Ingress,
+CPU-based HPAs, an on-demand k6 load generator, and a nightly compressed
+Postgres backup CronJob. The checked-in MetalLB range matches this Minikube
+profile network; confirm it is free and belongs to your node subnet before applying
+`k8s/metallb/pool.yaml`. Traefik runs in its own `traefik` namespace
+so the frontend NetworkPolicy only permits its Pods and the in-cluster loadgen.
+
+```bash
+minikube start -p shoplite --cni=calico --nodes=3 --kubernetes-version=v1.37.0
+minikube addons enable metrics-server -p shoplite
+kubectl create namespace metallb-system
+kubectl label namespace metallb-system \
+  pod-security.kubernetes.io/enforce=privileged \
+  pod-security.kubernetes.io/audit=privileged \
+  pod-security.kubernetes.io/warn=privileged
+helm repo add metallb https://metallb.github.io/metallb
+helm upgrade --install metallb metallb/metallb --version 0.16.2 \
+  --namespace metallb-system \
+  --set speaker.frr.enabled=false --set frrk8s.enabled=false
+# Set this pool to free addresses on the node subnet before applying.
+kubectl apply -f k8s/metallb/pool.yaml
+helm repo add traefik https://traefik.github.io/charts
+helm repo update
+helm upgrade --install traefik traefik/traefik --version 42.3.0 \
+  --namespace traefik --create-namespace --set service.type=LoadBalancer
+kubectl apply -f k8s/00-namespace.yaml
+# Create shoplite-db and ecr-pull as described above, then:
+kubectl apply -f k8s/
+kubectl get svc -n traefik traefik
+```
+
+Take Traefik's EXTERNAL-IP and map `shoplite.test` to it in the hosts file on
+the machine accessing the cluster. If Minikube runs in a VM, the MetalLB
+address is reachable on that VM network; use an SSH tunnel when accessing from
+your laptop. The Ingress routes only the `shoplite.test/` host/path to frontend.
+
+Metrics and scaling are checked with `kubectl top pods -n shoplite` and
+`kubectl get hpa -n shoplite -w`. To run the sample catalog load, edit
+`TARGET_URL` in `loadgen-config` (or the manifest before apply), then run:
+
+```bash
+kubectl patch configmap loadgen-config -n shoplite --type merge \
+  -p '{"data":{"TARGET_URL":"http://frontend/api/catalog/products"}}'
+kubectl scale deployment/loadgen --replicas=1 -n shoplite
+# Watch HPAs and Pods; stop the generator when finished:
+kubectl scale deployment/loadgen --replicas=0 -n shoplite
+```
+
+The load generator sends requests through the frontend Service. Its ConfigMap
+controls `TARGET_URL`, `CONCURRENCY` (k6 virtual users), and `DURATION`.
+Postgres is intentionally not autoscaled: adding identical Pods cannot safely
+share one writable database volume or divide one database's writes.
+
+Backups run daily at 02:00 Asia/Karachi and retain the seven newest files on
+the separate `db-backups` PVC. To trigger a backup and restore into a separate
+database, see `docs/evidence/part2-tests.md`. Never commit real secret values.
+The Helm chart is under `charts/shoplite/`. Prepare the namespace and Secrets
+separately. If the Kubernetes manifests are already applied, adopt those
+resources with:
+
+```bash
+helm upgrade --install --take-ownership shoplite ./charts/shoplite \
+  -n shoplite -f charts/shoplite/values-local.yaml
+helm upgrade shoplite ./charts/shoplite -n shoplite \
+  -f charts/shoplite/values-local.yaml --set loadgen.concurrency=120
+helm rollback shoplite 1 -n shoplite
+```
+
+Run `helm lint charts/shoplite` before installing.

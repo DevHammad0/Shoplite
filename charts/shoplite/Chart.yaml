@@ -1,0 +1,6 @@
+apiVersion: v2
+name: shoplite
+description: ShopLite services, ingress, autoscaling, load generator, and backups
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

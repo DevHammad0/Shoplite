@@ -1,0 +1,17 @@
+catalog     Deployment/catalog     cpu: 1%/60%   2     5     2     44m
+frontend    Deployment/frontend    cpu: 2%/60%   2     5     2     44m
+inventory   Deployment/inventory   cpu: 2%/60%   2     5     2     44m
+orders      Deployment/orders      cpu: 1%/60%   2     5     2     44m
+frontend    Deployment/frontend    cpu: 195%/60%   2     5     2     45m
+catalog     Deployment/catalog     cpu: 147%/60%   2     5     2     45m
+catalog     Deployment/catalog     cpu: 147%/60%   2     5     5     45m
+frontend    Deployment/frontend    cpu: 195%/60%   2     5     5     45m
+orders      Deployment/orders      cpu: 1%/60%     2     5     2     46m
+catalog     Deployment/catalog     cpu: 25%/60%    2     5     5     46m
+frontend    Deployment/frontend    cpu: 6%/60%     2     5     5     46m
+frontend    Deployment/frontend    cpu: 6%/60%     2     5     5     46m
+catalog     Deployment/catalog     cpu: 25%/60%    2     5     5     46m
+frontend    Deployment/frontend    cpu: 2%/60%     2     5     2     47m
+catalog     Deployment/catalog     cpu: 2%/60%     2     5     2     47m
+orders      Deployment/orders      cpu: 1%/60%     2     5     2     48m
+catalog     Deployment/catalog     cpu: 1%/60%     2     5     2     48m
